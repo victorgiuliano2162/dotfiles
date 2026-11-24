@@ -73,6 +73,12 @@ input "type:pointer" {
     accel_profile flat
 }
 
+input "type:touchpad" {
+    tap enabled
+    natural_scroll enabled
+    dwt enabled
+}
+
 ### Key bindings
 #
 # Basics:
