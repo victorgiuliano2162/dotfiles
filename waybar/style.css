@@ -52,6 +52,7 @@ tooltip label {
 #network,
 #language,
 #pulseaudio,
+#battery,
 #clock,
 #custom-weather,
 #custom-notification,
@@ -81,13 +82,19 @@ tooltip label {
 
 /* Alertas de carga alta sem perder o estilo monobloco */
 #cpu.warning,
-#memory.warning {
+#memory.warning,
+#battery.warning {
   color: #fab387;
 }
 
 #cpu.critical,
-#memory.critical {
+#memory.critical,
+#battery.critical {
   color: #f38ba8;
+}
+
+#battery.charging {
+  color: #a6e3a1;
 }
 
 #custom-notification:hover {

@@ -31,6 +31,8 @@
         "custom/separator",
         "pulseaudio",
         "custom/separator",
+        "battery",
+        "custom/separator",
         "custom/notification",
         "custom/separator",
         "custom/power"
@@ -119,6 +121,22 @@
         "scroll-step": 2,
         "on-click": "$HOME/.config/waybar/audio-menu.py",
         "on-click-right": "pactl set-sink-mute @DEFAULT_SINK@ toggle"
+    },
+
+    "battery": {
+        "bat": "BAT0",
+        "adapter": "ADP0",
+        "interval": 10,
+        "states": {
+            "warning": 30,
+            "critical": 15
+        },
+        "format": "{icon} {capacity}%",
+        "format-charging": " {capacity}%",
+        "format-plugged": " {capacity}%",
+        "format-full": " {capacity}%",
+        "format-icons": ["", "", "", "", ""],
+        "tooltip-format": "Bateria: {capacity}% ({timeTo})\nConsumo: {power}W"
     },
 
     // Separador personalizado "|"
