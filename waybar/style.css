@@ -9,7 +9,6 @@
 window#waybar {
   background-color: rgba(30, 30, 46, 0.85);
   color: #ffffff;
-  border-bottom: 2px solid rgba(255, 255, 255, 0.1);
 }
 
 /* Tooltip do Calendário e Módulos */
@@ -25,14 +24,36 @@ tooltip label {
   font-family: "0xProto Nerd Font Mono", monospace;
 }
 
+#custom-launcher {
+  color: #89b4fa;
+  padding: 0 8px 0 12px;
+  font-size: 15px;
+}
+
+#custom-launcher:hover {
+  color: #cdd6f4;
+}
+
 #workspaces button {
   padding: 0 8px;
   background-color: transparent;
-  color: #888888;
+  color: #6c7086;
+  transition: all 0.2s ease;
+}
+
+#workspaces button:hover {
+  color: #cdd6f4;
+  background-color: rgba(49, 50, 68, 0.6);
+}
+
+#workspaces button.visible {
+  color: #cdd6f4;
+  border-bottom: 2px solid #585b70;
 }
 
 #workspaces button.focused {
   color: #ffffff;
+  background-color: rgba(137, 180, 250, 0.12);
   border-bottom: 2px solid #89b4fa;
 }
 
@@ -41,13 +62,28 @@ tooltip label {
   border-bottom: 2px solid #f38ba8;
 }
 
+#scratchpad {
+  padding: 0 8px;
+  color: #f9e2af;
+}
+
 #mode {
   padding: 0 8px;
   color: #fab387;
   border-bottom: 2px solid #fab387;
 }
 
-#cpu,
+#window {
+  padding: 0 10px;
+  color: #a6adc8;
+}
+
+window#waybar.spotify #window,
+window#waybar.Spotify #window {
+  padding: 0;
+}
+
+#custom-cpu,
 #memory,
 #network,
 #language,
@@ -57,37 +93,37 @@ tooltip label {
 #custom-weather,
 #custom-notification,
 #custom-power {
-  padding: 0 6px;
+  padding: 0 4px;
   color: #cdd6f4;
 }
 
 #custom-separator,
 #custom-separator_center {
   color: #585b70;
-  padding: 0 4px;
+  padding: 0 2px;
 }
 
 #tray {
-  padding: 0 8px;
+  padding: 0 4px;
 }
 
 #mpris {
-  color: #1db954;
-  padding: 0 10px;
+  color: #cdd6f4;
+  padding: 0 8px;
 }
 
 #mpris.paused {
-  color: #a6a6a6;
+  color: #6c7086;
 }
 
 /* Alertas de carga alta sem perder o estilo monobloco */
-#cpu.warning,
+#custom-cpu.warning,
 #memory.warning,
 #battery.warning {
   color: #fab387;
 }
 
-#cpu.critical,
+#custom-cpu.critical,
 #memory.critical,
 #battery.critical {
   color: #f38ba8;
@@ -95,6 +131,10 @@ tooltip label {
 
 #battery.charging {
   color: #a6e3a1;
+}
+
+#battery:hover {
+  color: #89b4fa;
 }
 
 #custom-notification:hover {

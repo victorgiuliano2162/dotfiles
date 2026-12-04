@@ -77,7 +77,11 @@ input "type:touchpad" {
     tap enabled
     natural_scroll enabled
     dwt enabled
+    scroll_factor 0.5
 }
+
+# Focar janela apenas ao clicar (não ao mover o mouse)
+focus_follows_mouse no
 
 ### Key bindings
 #
@@ -221,8 +225,11 @@ input "type:touchpad" {
 #bindsym $mod+Shift+s exec grim -g "$(slurp)" - | wl-copy && notify-send "Screenshot" "Copiado para o clipboard."
 
 
-#Versão nova e unificada, corrigindo incosistências
-bindsym $mod+Shift+s exec sh -c 'mkdir -p ~/Pictures/Screenshots && grim -g "$(slurp)" - | tee ~/Pictures/Screenshots/screenshot-$(date +"%Y-%m-%d_%H-%M-%S").png | wl-copy && notify-send "Screenshot" "Salvo em ~/Pictures/Screenshots \nCopiado para o clipboard."'
+#Versão nova e unificada, corrigindo incosistências (abre no Swappy para edição)
+bindsym $mod+Shift+s exec sh -c 'grim -g "$(slurp)" - | swappy -f -'
+
+# Print de área selecionada abrindo direto no Swappy para edição
+bindsym Print exec sh -c 'grim -g "$(slurp)" - | swappy -f -'
 
 
 # Scratchpad:
@@ -260,7 +267,7 @@ mode "resize" {
 }
 bindsym $mod+r mode "resize"
 #bindsym $mod+Escape exec swaylock -c 000000
-bindsym $mod+Escape exec swaylock -c 000000 && swaymsg reload
+bindsym $mod+Escape exec pidof hyprlock || hyprlock
 #
 # Status Bar:
 #
@@ -300,11 +307,11 @@ exec_always {
 #    after-resume 'swaymsg "output * dpms on"; sleep 1; pkill -USR1 kanshi'
 
 exec_always killall -q swayidle; swayidle -w \
-    timeout 600  'swaylock -f -c 000000 && swaymsg reload' \
-    timeout 600  'swaymsg "output * dpms off"' \
+    timeout 600  'pidof hyprlock || hyprlock &' \
+    timeout 630  'swaymsg "output * dpms off"' \
     resume       'swaymsg "output * dpms on"' \
     timeout 1200 'systemctl suspend' \
-    before-sleep 'swaylock -f -c 000000 && swaymsg reload' \
+    before-sleep 'pidof hyprlock || (hyprlock & sleep 0.5)' \
     after-resume 'swaymsg "output * dpms on"; sleep 1; pkill -USR1 kanshi'
 
 
@@ -326,16 +333,16 @@ for_window [app_id="waybar-audio-menu"] floating enable, border none, move posit
 include /etc/sway/config.d/*
 
 # Desativar barras de título antigas e definir bordas finas
-default_border pixel 2
-default_floating_border pixel 2
+default_border none
+default_floating_border none
 
 # Desativar 'smart' para garantir que os gaps funcionem MESMO com apenas 1 janela na tela
 smart_gaps off
 smart_borders off
 
 # Define os espaçamentos (aumentei para 12px para o efeito ser bem visível)
-gaps inner 1
-gaps outer 1
+gaps inner 0
+gaps outer 0
 
 #corner_radius 8
 
