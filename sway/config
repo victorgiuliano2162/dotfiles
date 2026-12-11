@@ -137,7 +137,6 @@ focus_follows_mouse no
 #
     # Switch to workspace
     bindsym $mod+Tab workspace next
-    bindsym $mod+Shift+Tab workspace prev
     bindsym $mod+Hyper_L workspace prev
     bindsym $mod+1 workspace number 1
     bindsym $mod+2 workspace number 2
