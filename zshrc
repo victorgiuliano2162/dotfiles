@@ -19,7 +19,7 @@ export NVM_DIR="$HOME/.nvm"
 [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"  # This loads nvm
 [ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"  # This loads nvm bash_completion
 export PATH="$HOME/.config/composer/vendor/bin:$PATH"
-alias vpn-on="sudo vpnc /etc/vpnc/contax.conf"
+alias vpn-on="sudo vpnc /etc/vpnc/contax.conf && sudo resolvectl domain tun0 contax-br.contax.root '~contax.com.br' '~intracorp.local' '~liq.com.br'"
 alias vpn-off="sudo vpnc-disconnect"
 export TERMINAL=kitty
 export PATH="$HOME/.platformio/penv/bin:$PATH"

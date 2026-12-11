@@ -4,20 +4,26 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 
 import gi
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk, GLib, Gtk
+gi.require_version("GtkLayerShell", "0.1")
+from gi.repository import Gdk, GLib, Gtk, GtkLayerShell
 
 PID_FILE = f"/tmp/waybar-audio-menu-{os.getuid()}.pid"
 
 CSS = b"""
 window {
+    background-color: transparent;
+}
+.container {
     background-color: #1e1e2e;
     border: 1px solid #313244;
     border-radius: 8px;
+    padding: 10px 12px;
 }
 button {
     background-image: none;
@@ -25,9 +31,6 @@ button {
     text-shadow: none;
     border: none;
     outline: none;
-}
-.container {
-    padding: 10px 12px;
 }
 .section-title {
     color: #89b4fa;
@@ -67,6 +70,32 @@ button {
 }
 .mute-btn.muted {
     color: #f38ba8;
+}
+.bt-toggle {
+    background-color: #313244;
+    color: #a6adc8;
+    border-radius: 6px;
+    padding: 3px 8px;
+    font-family: "0xProto Nerd Font Mono", monospace;
+    font-size: 11px;
+}
+.bt-toggle:hover {
+    background-color: #45475a;
+}
+.bt-toggle.on {
+    color: #a6e3a1;
+}
+.bt-status {
+    color: #f9e2af;
+    font-family: "0xProto Nerd Font Mono", monospace;
+    font-size: 11px;
+    padding: 2px 4px;
+}
+.bt-empty {
+    color: #6c7086;
+    font-family: "0xProto Nerd Font Mono", monospace;
+    font-size: 11px;
+    padding: 2px 8px;
 }
 .adv-btn {
     background-color: #181825;
@@ -121,6 +150,45 @@ def run_cmd(cmd):
     return subprocess.check_output(cmd, text=True).strip()
 
 
+def run_cmd_safe(cmd):
+    try:
+        return subprocess.check_output(
+            cmd, text=True, stderr=subprocess.DEVNULL
+        ).strip()
+    except (subprocess.SubprocessError, OSError):
+        return ""
+
+
+def parse_bt_devices(output):
+    devices = []
+    for line in output.splitlines():
+        parts = line.split(" ", 2)
+        if len(parts) == 3 and parts[0] == "Device":
+            devices.append((parts[1], parts[2]))
+    return devices
+
+
+def get_bt_state():
+    info = run_cmd_safe(["bluetoothctl", "show"])
+    powered = "Powered: yes" in info
+    if not powered:
+        return False, [], set(), []
+    paired = parse_bt_devices(run_cmd_safe(["bluetoothctl", "devices", "Paired"]))
+    connected = {
+        mac
+        for mac, _ in parse_bt_devices(
+            run_cmd_safe(["bluetoothctl", "devices", "Connected"])
+        )
+    }
+    paired_macs = {mac for mac, _ in paired}
+    discovered = [
+        (mac, name)
+        for mac, name in parse_bt_devices(run_cmd_safe(["bluetoothctl", "devices"]))
+        if mac not in paired_macs
+    ]
+    return True, paired, connected, discovered
+
+
 def get_pactl_json(kind):
     return json.loads(run_cmd(["pactl", "-f", "json", "list", kind]))
 
@@ -162,21 +230,56 @@ def cleanup_pid():
         pass
 
 
+def find_gdk_monitor(output_name):
+    if not output_name:
+        return None
+    try:
+        outputs = json.loads(
+            subprocess.check_output(["swaymsg", "-t", "get_outputs"], text=True)
+        )
+        rect = next(
+            (o["rect"] for o in outputs if o.get("name") == output_name), None
+        )
+        if not rect:
+            return None
+        display = Gdk.Display.get_default()
+        for i in range(display.get_n_monitors()):
+            mon = display.get_monitor(i)
+            geom = mon.get_geometry()
+            if geom.x == rect["x"] and geom.y == rect["y"]:
+                return mon
+    except (subprocess.SubprocessError, OSError, KeyError, ValueError):
+        pass
+    return None
+
+
 class AudioMenu(Gtk.Window):
-    def __init__(self):
+    def __init__(self, output_name=None):
         super().__init__(title="Controle de Áudio")
         self.set_decorated(False)
         self.set_resizable(False)
-        self.set_default_size(320, -1)
-        self.set_keep_above(True)
+        self.set_app_paintable(True)
+        visual = self.get_screen().get_rgba_visual()
+        if visual:
+            self.set_visual(visual)
 
-        self.ready_to_auto_close = False
-        self.add_events(Gdk.EventMask.ENTER_NOTIFY_MASK)
-        self.connect("enter-notify-event", self.on_enter_notify)
-        self.connect("focus-out-event", self.on_focus_out)
+        GtkLayerShell.init_for_window(self)
+        monitor = find_gdk_monitor(output_name)
+        if monitor:
+            GtkLayerShell.set_monitor(self, monitor)
+        GtkLayerShell.set_layer(self, GtkLayerShell.Layer.TOP)
+        GtkLayerShell.set_namespace(self, "waybar-audio-menu")
+        GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.ON_DEMAND)
+        for edge in (
+            GtkLayerShell.Edge.TOP,
+            GtkLayerShell.Edge.BOTTOM,
+            GtkLayerShell.Edge.LEFT,
+            GtkLayerShell.Edge.RIGHT,
+        ):
+            GtkLayerShell.set_anchor(self, edge, True)
+
         self.connect("key-press-event", self.on_key_press)
         self.connect("destroy", lambda *_: Gtk.main_quit())
-        GLib.timeout_add(1000, self.enable_auto_close)
 
         provider = Gtk.CssProvider()
         provider.load_from_data(CSS)
@@ -186,25 +289,31 @@ class AudioMenu(Gtk.Window):
             Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
         )
 
-        self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        self.box.get_style_context().add_class("container")
-        self.add(self.box)
+        self.bt_busy_msg = ""
+        self.bt_show_scan = False
 
+        overlay = Gtk.Overlay()
+        backdrop = Gtk.EventBox()
+        backdrop.set_visible_window(False)
+        backdrop.connect("button-press-event", lambda *_: Gtk.main_quit())
+        overlay.add(backdrop)
+
+        self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        self.box.set_size_request(320, -1)
+        self.box.get_style_context().add_class("container")
+
+        menu_box = Gtk.EventBox()
+        menu_box.set_halign(Gtk.Align.END)
+        menu_box.set_valign(Gtk.Align.START)
+        menu_box.set_margin_top(6)
+        menu_box.set_margin_end(12)
+        menu_box.connect("button-press-event", lambda *_: True)
+        menu_box.add(self.box)
+        overlay.add_overlay(menu_box)
+
+        self.add(overlay)
         self.build_ui()
         self.show_all()
-
-    def enable_auto_close(self):
-        self.ready_to_auto_close = True
-        return False
-
-    def on_enter_notify(self, _widget, _event):
-        self.ready_to_auto_close = True
-        return False
-
-    def on_focus_out(self, _widget, _event):
-        if self.ready_to_auto_close:
-            Gtk.main_quit()
-        return False
 
     def on_key_press(self, _widget, event):
         if event.keyval == Gdk.KEY_Escape:
@@ -274,6 +383,11 @@ class AudioMenu(Gtk.Window):
             btn = self.make_left_button(label, "device-btn", is_active)
             btn.connect("clicked", self.on_select_source, src["name"])
             self.box.pack_start(btn, False, False, 0)
+
+        self.box.pack_start(Gtk.Separator(), False, False, 2)
+
+        # --- Bluetooth ---
+        self.add_bluetooth_section()
 
         # --- Avançado ---
         adv_btn = Gtk.Button(label="⚙  Abrir Pavucontrol (avançado)")
@@ -349,6 +463,108 @@ class AudioMenu(Gtk.Window):
             )
         self.build_ui()
 
+    def add_bluetooth_section(self):
+        powered, paired, connected, discovered = get_bt_state()
+
+        bt_header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        bt_title = Gtk.Label(label="Bluetooth", xalign=0)
+        bt_title.get_style_context().add_class("section-title")
+        toggle_btn = Gtk.Button(label="Ligado" if powered else "Desligado")
+        t_ctx = toggle_btn.get_style_context()
+        t_ctx.add_class("bt-toggle")
+        if powered:
+            t_ctx.add_class("on")
+        toggle_btn.connect("clicked", self.on_bt_toggle, powered)
+        bt_header.pack_start(bt_title, True, True, 0)
+        bt_header.pack_end(toggle_btn, False, False, 0)
+        self.box.pack_start(bt_header, False, False, 0)
+
+        if self.bt_busy_msg:
+            status_lbl = Gtk.Label(label=self.bt_busy_msg, xalign=0)
+            status_lbl.get_style_context().add_class("bt-status")
+            self.box.pack_start(status_lbl, False, False, 0)
+
+        if not powered:
+            return
+
+        if paired:
+            for mac, name in paired:
+                is_conn = mac in connected
+                label = f"{'✓' if is_conn else ''} {name}"
+                btn = self.make_left_button(label, "device-btn", is_conn)
+                btn.connect("clicked", self.on_bt_toggle_device, mac, name, is_conn)
+                self.box.pack_start(btn, False, False, 0)
+        else:
+            empty_lbl = Gtk.Label(label="Nenhum dispositivo pareado", xalign=0)
+            empty_lbl.get_style_context().add_class("bt-empty")
+            self.box.pack_start(empty_lbl, False, False, 0)
+
+        if self.bt_show_scan and discovered:
+            for mac, name in discovered[:6]:
+                btn = self.make_left_button(f"+ {name}", "device-btn", False)
+                btn.connect("clicked", self.on_bt_pair_device, mac, name)
+                self.box.pack_start(btn, False, False, 0)
+
+        scan_btn = self.make_left_button(
+            "  Buscar dispositivos (5s)", "device-btn", False
+        )
+        scan_btn.set_sensitive(not self.bt_busy_msg)
+        scan_btn.connect("clicked", self.on_bt_scan)
+        self.box.pack_start(scan_btn, False, False, 0)
+
+    def run_bt_async(self, busy_msg, fn, refresh_delay_ms=0):
+        self.bt_busy_msg = busy_msg
+        self.build_ui()
+
+        def worker():
+            fn()
+            GLib.idle_add(self.finish_bt_async, refresh_delay_ms)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def finish_bt_async(self, refresh_delay_ms):
+        self.bt_busy_msg = ""
+        self.build_ui()
+        if refresh_delay_ms > 0:
+            GLib.timeout_add(refresh_delay_ms, lambda: self.build_ui() or False)
+        return False
+
+    def on_bt_toggle(self, _btn, currently_powered):
+        if currently_powered:
+            subprocess.run(["bluetoothctl", "power", "off"], check=False)
+            self.bt_show_scan = False
+        else:
+            subprocess.run(["rfkill", "unblock", "bluetooth"], check=False)
+            subprocess.run(["bluetoothctl", "power", "on"], check=False)
+        self.build_ui()
+
+    def on_bt_toggle_device(self, _btn, mac, name, is_connected):
+        action = "disconnect" if is_connected else "connect"
+        msg = f"{'Desconectando' if is_connected else 'Conectando'} {name}..."
+
+        def task():
+            subprocess.run(["bluetoothctl", action, mac], check=False)
+
+        self.run_bt_async(msg, task, refresh_delay_ms=800)
+
+    def on_bt_scan(self, _btn):
+        self.bt_show_scan = True
+
+        def task():
+            subprocess.run(
+                ["bluetoothctl", "--timeout", "5", "scan", "on"], check=False
+            )
+
+        self.run_bt_async("Buscando dispositivos (5s)...", task)
+
+    def on_bt_pair_device(self, _btn, mac, name):
+        def task():
+            subprocess.run(["bluetoothctl", "pair", mac], check=False)
+            subprocess.run(["bluetoothctl", "trust", mac], check=False)
+            subprocess.run(["bluetoothctl", "connect", mac], check=False)
+
+        self.run_bt_async(f"Pareando {name}...", task, refresh_delay_ms=1000)
+
     def on_open_pavucontrol(self, _btn):
         subprocess.Popen(["pavucontrol"])
         Gtk.main_quit()
@@ -359,7 +575,8 @@ if __name__ == "__main__":
     if toggle_existing_instance():
         sys.exit(0)
     try:
-        AudioMenu()
+        output_name = sys.argv[1] if len(sys.argv) > 1 else None
+        AudioMenu(output_name)
         Gtk.main()
     finally:
         cleanup_pid()
